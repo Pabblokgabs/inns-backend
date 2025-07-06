@@ -2,42 +2,59 @@ import uploadToCloudinary from "../helper/uploadToCloudinary.js";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 import bcrypt from "bcryptjs";
-import { generateTokenAndSetCookie } from "../lib/utils/generateTokenAndSetCookie.js";
-import { generateOTP } from "../lib/utils/generateAndSendCode.js";
-import asyncWrapper from "../middleware/asyn.wrapper.js";
+import generateTokenAndSetCookie from "../lib/utils/generateTokenAndSetCookie.js";
+import generateOTP from "../lib/utils/generateAndSendCode.js";
+import Owner from "../models/owner.model.js";
 
-export const sendingEmailOTP = asyncWrapper(async (req, res) => {
-	const { email } = req.body;
+export const sendingEmailOTP = async (req, res) => {
+	try {
+		const { email } = req.body;
 
-	const existingEmail = await User.findOne({ email });
+		if (!email)
+			return res
+				.status(400)
+				.json({ success: false, message: "Email address required!" });
 
-	if (existingEmail) {
-		return res.status(400).json({
+		const existingEmail = await User.findOne({ email });
+		const isEmailOwner = await Owner.findOne({ email });
+
+		if (existingEmail || isEmailOwner) {
+			return res.status(400).json({
+				success: false,
+				message: "User already exists. Please log into your account.",
+			});
+		}
+
+		await generateOTP(email, res);
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
 			success: false,
-			message: "User already exists. Please log into your account.",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
 	}
-
-	await generateOTP(email, res);
-});
+};
 
 export const verifyOTP = async (req, res) => {
-	const { token, code, email } = req.body;
-
 	try {
+		const { token, code, email } = req.body;
+
 		const verifiedUser = jwt.verify(token, process.env.EMAIL_ACTIVATION_SECRET);
 
 		if (verifiedUser.email !== email) {
 			return res.status(400).json({
 				success: false,
-				error: "Invalid token: email mismatch",
+				message: "Invalid token: email mismatch",
 			});
 		}
 
 		if (verifiedUser.code !== code) {
 			return res.status(400).json({
 				success: false,
-				error: "Code is not correct or expired",
+				message: "Code is not correct or expired",
 			});
 		}
 
@@ -46,133 +63,137 @@ export const verifyOTP = async (req, res) => {
 			message: "Code verified successfully",
 		});
 	} catch (error) {
-		console.log("Error in verifying the OTP controller:", error.message);
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
 
-		// Handle token expiration or invalid token error explicitly
-		if (error.name === "TokenExpiredError") {
-			return res.status(401).json({
+		if (message === "invalid signature")
+			return res.status(statusCode).json({
 				success: false,
-				error: "Verification code expired. Please request a new one.",
+				message: "Unsuccessful. Token manipulated.",
 			});
-		}
 
-		if (error.name === "JsonWebTokenError") {
-			return res.status(400).json({
-				success: false,
-				error: "Invalid verification token.",
-			});
-		}
-
-		// Other errors
-		return res.status(500).json({
+		res.status(statusCode).json({
 			success: false,
-			error: "Something went wrong. Please try again.",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
 	}
 };
 
-export const registration = asyncWrapper(async (req, res) => {
-	const { email, user_name, password, date_of_birth, city, gender } = req.body;
+export const registration = async (req, res) => {
+	try {
+		const { email, user_name, password, date_of_birth, city, gender } =
+			req.body;
 
-	if (!email || !user_name || !password || !date_of_birth || !gender) {
-		return res.status(400).json({ error: "Missing required fields" });
+		if (!email || !user_name || !password || !date_of_birth || !gender) {
+			return res
+				.status(400)
+				.json({ success: false, message: "Missing required fields" });
+		}
+
+		const existingUser = await User.findOne({ email });
+		if (existingUser) {
+			return res
+				.status(400)
+				.json({ success: false, message: "Email already registered" });
+		}
+
+		let profileImage = "";
+		if (req.file) {
+			profileImage = await uploadToCloudinary(
+				req.file.buffer,
+				req.file.mimetype,
+				"users"
+			);
+		}
+
+		const salt = await bcrypt.genSalt(10);
+		const hashedPassword = await bcrypt.hash(password, salt);
+		const newUser = new User({
+			email,
+			user_name,
+			password: hashedPassword,
+			date_of_birth,
+			city,
+			gender,
+			profileImage,
+		});
+
+		await newUser.save();
+		generateTokenAndSetCookie(newUser._id, res);
+
+		res.status(201).json({ success: true, data: newUser });
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
-
-	const existingUser = await User.findOne({ email });
-	if (existingUser) {
-		return res.status(400).json({ error: "Email already registered" });
-	}
-
-	let profileImage = "";
-	if (req.file) {
-		profileImage = await uploadToCloudinary(
-			req.file.buffer,
-			req.file.mimetype,
-			"users"
-		);
-	}
-
-	const hashedPassword = await bcrypt.hash(password, 10);
-	const newUser = new User({
-		email,
-		user_name,
-		password: hashedPassword,
-		date_of_birth,
-		city,
-		gender,
-		profileImage,
-	});
-
-	await newUser.save();
-	generateTokenAndSetCookie(newUser._id, res);
-
-	res.status(201).json({ success: true, data: newUser });
-});
+};
 
 export const forgotPasswordEmail = async (req, res) => {
-  try {
-    const { email } = req.body;
+	try {
+		const { email } = req.body;
 
-    const user = await User.findOne({ email });
+		const user = await User.findOne({ email });
 
-    if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: "User not found. Please create an account",
-      });
-    }
+		if (!user) {
+			return res.status(404).json({
+				success: false,
+				message: "User not found. Please create an account",
+			});
+		}
 
-    const result = await generateOTP(email);
-
-    if (!result.success) {
-      return res.status(500).json({
-        success: false,
-        message: result.error,
-      });
-    }
-
-    return res.status(201).json(result);
-  } catch (error) {
-    console.log("Error in User forgotPasswordEmail controller", error.message);
-    res.status(500).json({ error: "Something went wrong. Please try again" });
-  }
+		await generateOTP(email, res);
+	} catch (error) {
+		console.log("Error in User forgotPasswordEmail controller", error.message);
+		res.status(500).json({ error: "Something went wrong. Please try again" });
+	}
 };
 
 export const verifyForgotPasswordCode = async (req, res) => {
-  const { token, code, email } = req.body;
+	const { token, code, email } = req.body;
 
-  try {
-    const verifiedUser = jwt.verify(token, process.env.EMAIL_ACTIVATION_SECRET);
+	try {
+		const verifiedUser = jwt.verify(token, process.env.EMAIL_ACTIVATION_SECRET);
 
-    const user = await User.findOne({ email });
+		const user = await User.findOne({ email });
 
-    if (!user || user.email !== verifiedUser.email) {
-      return res.status(400).json({
-        success: false,
-        error: "Invalid token or user not found",
-      });
-    }
+		if (!user)
+			return res.status(404).json({
+				success: false,
+				error: "User not found",
+			});
 
-    if (verifiedUser.code !== code) {
-      return res.status(400).json({
-        success: false,
-        error: "Code is not correct or expired",
-      });
-    }
+		if (user.email !== verifiedUser.email)
+			return res.status(400).json({
+				success: false,
+				error: "Invalid token",
+			});
 
-    return res.status(201).json({
-      success: true,
-      message: "Code verified successfully",
-    });
-  } catch (error) {
-    console.log(
-      "Error in User verifyForgotPasswordCode controller",
-      error.message
-    );
-    res.status(500).json({ error: "Something went wrong. Please try again" });
-  }
+		if (verifiedUser.code !== code) {
+			return res.status(400).json({
+				success: false,
+				error: "Code is not correct or expired",
+			});
+		}
+
+		return res.status(201).json({
+			success: true,
+			message: "Code verified successfully",
+		});
+	} catch (error) {
+		console.log(
+			"Error in User verifyForgotPasswordCode controller",
+			error.message
+		);
+		res.status(500).json({ error: "Something went wrong. Please try again" });
+	}
 };
-
 
 export const resetPassword = async (res, req) => {
 	const { email, new_password } = req.body;
@@ -192,15 +213,26 @@ export const resetPassword = async (res, req) => {
 	}
 };
 
-export const resendCode = asyncWrapper(async (req, res) => {	
-	const { email } = req.body;
+export const resendCode = async (req, res) => {
+	try {
+		const { email } = req.body;
 
-	if (!email) {
-		return res.status(400).json({
+		if (!email) {
+			return res.status(400).json({
+				success: false,
+				message: "Email is required to resend the code.",
+			});
+		}
+
+		await generateOTP(email);
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
 			success: false,
-			message: "Email is required to resend the code.",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
 	}
-
-	await generateOTP(email);
-});
+};

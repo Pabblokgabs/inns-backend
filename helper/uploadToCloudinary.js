@@ -1,4 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
+import dotenv from "dotenv";
+dotenv.config();
 
 cloudinary.config({
 	cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -15,6 +17,7 @@ const uploadToCloudinary = async (
 	const uploadResult = await cloudinary.uploader.upload(base64, {
 		resource_type: mimetype.startsWith("video") ? "video" : "image",
 		folder,
+		timeout: 60000,
 	});
 	return uploadResult.secure_url;
 };

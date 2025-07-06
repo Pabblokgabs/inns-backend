@@ -38,7 +38,7 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/user", userRoutes);
 app.use("/api/v1/owner/auth", ownerAuthRoutes);
 app.use("/api/v1/owner", ownerRoutes);
-app.use("/api/v1/common/auth", commonRoutes);
+app.use("/api/v1/auth", commonRoutes);
 
 const start = async () => {
 	try {

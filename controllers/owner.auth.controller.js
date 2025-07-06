@@ -1,152 +1,54 @@
 import Owner from "../models/owner.model.js";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
-import { generateTokenAndSetCookie } from "../lib/utils/generateTokenAndSetCookie.js";
-import { generateOTP } from "../lib/utils/generateAndSendCode.js";
+import generateTokenAndSetCookie from "../lib/utils/generateTokenAndSetCookie.js";
+import generateOTP from "../lib/utils/generateAndSendCode.js";
+import uploadToCloudinary from "../helper/uploadToCloudinary.js";
+import User from "../models/user.model.js";
 
-export const sendingEmailVCode = async (res, req) => {
+export const sendingEmailVCode = async (req, res) => {
 	try {
 		const { email } = req.body;
 
-		const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-		if (!emailRegex.test(email)) {
+		if (!email)
 			return res
 				.status(400)
-				.json({ success: false, error: "Invalid email format" });
-		}
+				.json({ success: false, message: "Email address required!" });
 
 		const existingEmail = await Owner.findOne({ email });
+		const isEmailOwner = await User.findOne({ email });
 
-		if (existingEmail) {
+		if (existingEmail || isEmailOwner) {
 			return res
 				.status(400)
-				.json({ success: false, message: "Email is already taken" });
+				.json({ success: false, message: "Email is already exist" });
 		}
 
-		generateOTP(email, res);
+		await generateOTP(email, res);
 	} catch (error) {
-		console.log("Error in sendingVcode controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
 };
 
-export const verifyOTP = async (res, req) => {
-	const [token, code, email] = req.body;
-
+export const verifyOTP = async (req, res) => {
 	try {
+		const { token, code, email } = req.body;
+
 		const verifiedOwner = jwt.verify(
 			token,
 			process.env.EMAIL_ACTIVATION_SECRET
 		);
+
+		console.log(verifiedOwner);
 
 		if (verifiedOwner.email !== email)
-			return res.status(400).json({
-				success: false,
-				error: "Unauthorized: Token is manipulated",
-			});
-
-		if (verifiedOwner.code !== code) {
-			return res.status(400).json({
-				success: false,
-				error: "Code is not correct or expired",
-			});
-		} else {
-			res.status(201).json({
-				success: true,
-				message: "Code verified succesfull",
-			});
-		}
-	} catch (error) {
-		console.log("Error in verifying the otp controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
-	}
-};
-
-export const signUp = async (res, req) => {
-	try {
-		const { first_name, last_name, IdNumber, phone_number, password, email } =
-			req.body;
-
-		const isIdExist = await Owner.IdNumber.findOne({ IdNumber });
-
-		if (isIdExist) {
-			return res.status(400).json({
-				error: "Your ID number already exist",
-			});
-		}
-
-		if (password.length < 8) {
-			return res
-				.status(400)
-				.json({ error: "Password must be at least 8 characters long" });
-		}
-
-		const salt = await bcrypt.genSalt(10);
-
-		const hashPassword = await bcrypt.hash(password, salt);
-
-		const newOwner = new Owner({
-			first_name,
-			last_name,
-			email,
-			IdNumber: Id,
-			phone_number,
-			password: hashPassword,
-		});
-
-		if (newOwner) {
-			generateTokenAndSetCookie(newOwner._id, res);
-			await newOwner.save();
-
-			res.status(201).json({
-				_id: newOwner._id,
-				first_name: newOwner.first_name,
-				last_name: newOwner.last_name,
-				email: newOwner.email,
-				phone_number: newOwner.phone_number,
-				role: newOwner.role,
-			});
-		} else {
-			res.status(400).json({ error: "Invalid user data" });
-		}
-	} catch (error) {
-		console.log("Error in owner signup controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
-	}
-};
-
-export const forgotPasswordEmail = async (res, req) => {
-	try {
-		const { email } = req.body;
-
-		const user = await Owner.findOne({ email });
-
-		if (!user)
-			return res.status(400).json({
-				success: false,
-				message: "User not found. Please create an account",
-			});
-
-		generateOTP(email, res);
-	} catch (error) {
-		console.log("Error in owner forgotPasswordEmail controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
-	}
-};
-
-export const verifyForgotPasswordCode = async (res, req) => {
-	const [token, code, email] = req.body;
-
-	try {
-		const verifiedOwner = jwt.verify(
-			token,
-			process.env.EMAIL_ACTIVATION_SECRET
-		);
-
-		const user = await Owner.findOne({ email });
-
-		if (user.email !== verifiedOwner.email)
 			return res.status(400).json({
 				success: false,
 				error: "Invalid token",
@@ -157,36 +59,196 @@ export const verifyForgotPasswordCode = async (res, req) => {
 				success: false,
 				error: "Code is not correct or expired",
 			});
-		} else {
-			res.status(201).json({
-				success: true,
-				message: "Code verified succesfull",
-			});
 		}
+
+		return res.status(200).json({
+			success: true,
+			message: "Code verified succesfull",
+		});
 	} catch (error) {
-		console.log(
-			"Error in owner verifyForgotPasswordCode the otp controller",
-			error.message
-		);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		if (message === "invalid signature")
+			return res.status(statusCode).json({
+				success: false,
+				message: "Unsuccessful. Token manipulated.",
+			});
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
 };
 
-export const resetPassword = async (res, req) => {
-	const { email, new_password } = req.body;
-
+export const signUp = async (req, res) => {
 	try {
-		const user = await Owner.findOne({ email });
+		const { first_Name, last_Name, user_Name, phone_number, email, password } =
+			req.body;
+
+		if (
+			!first_Name ||
+			!last_Name ||
+			!user_Name ||
+			!phone_number ||
+			!email ||
+			!password
+		) {
+			return res.status(400).json({
+				success: false,
+				message: "Missing required fields",
+			});
+		}
+
+		const existingUser = await Owner.findOne({
+			$or: [{ email }, { user_Name: user_Name }],
+		});
+
+		const existingUserInUsers = await User.findOne({ email });
+
+		if (existingUserInUsers) {
+			return res.status(400).json({
+				success: false,
+				message: "Email already exists in user accounts",
+			});
+		}
+
+		if (existingUser) {
+			return res.status(400).json({
+				success: false,
+				message: "Email or username already exists",
+			});
+		}
+
+		const idDocumentFile = req.files?.idDocument?.[0];
+		if (!idDocumentFile) {
+			return res.status(400).json({
+				success: false,
+				message: "ID document is required",
+			});
+		}
+
+		const idDocumentUrl = await uploadToCloudinary(
+			idDocumentFile.buffer,
+			idDocumentFile.mimetype,
+			"owners/id-documents"
+		);
+
+		let profileImageUrl = "";
+		const profileImageFile = req.files?.profileImage?.[0];
+
+		if (profileImageFile) {
+			profileImageUrl = await uploadToCloudinary(
+				profileImageFile.buffer,
+				profileImageFile.mimetype,
+				"owners/profiles"
+			);
+		}
 
 		const salt = await bcrypt.genSalt(10);
-		user.password = await bcrypt.hash(new_password, salt);
+		const hashedPassword = await bcrypt.hash(password, salt);
 
-		user = await user.save();
-		user.password = null;
-		return res.status(200).json(user);
+		const newOwner = new Owner({
+			first_Name,
+			last_Name,
+			user_Name,
+			email,
+			phone_number,
+			password: hashedPassword,
+			profileImage: profileImageUrl,
+			idDocumentUrl,
+		});
 
+		await newOwner.save();
+
+		generateTokenAndSetCookie(newOwner._id, res);
+
+		res.status(201).json({
+			success: true,
+			message: "Owner account created successfully",
+			owner: {
+				_id: newOwner._id,
+				first_Name: newOwner.first_Name,
+				last_Name: newOwner.last_Name,
+				user_Name: newOwner.user_Name,
+				email: newOwner.email,
+				phone_number: newOwner.phone_number,
+				role: newOwner.role,
+			},
+		});
 	} catch (error) {
-		console.log("Error in owner resetPassword controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		console.error("Signup error:", error);
+		res.status(500).json({
+			success: false,
+			message: "An error occurred during signup",
+			error: error.message,
+		});
 	}
+};
+
+export const forgotPasswordEmail = async (req, res) => {
+	const { email } = req.body;
+
+	const user = await Owner.findOne({ email });
+
+	if (!user)
+		return res.status(404).json({
+			success: false,
+			message: "User not found. Please create an account",
+		});
+
+	generateOTP(email, res);
+};
+
+export const verifyForgotPasswordCode = async (req, res) => {
+	const { token, code, email } = req.body;
+
+	const verifiedOwner = jwt.verify(token, process.env.EMAIL_ACTIVATION_SECRET);
+
+	const user = await Owner.findOne({ email });
+
+	if (user.email !== verifiedOwner.email)
+		return res.status(400).json({
+			success: false,
+			error: "Invalid token",
+		});
+
+	if (verifiedOwner.code !== code)
+		return res.status(400).json({
+			success: false,
+			error: "Code is not correct or expired",
+		});
+
+	return res.status(201).json({
+		success: true,
+		message: "Code verified succesfull",
+	});
+};
+
+export const resetPassword = async (req, res) => {
+	const { email, new_password } = req.body;
+
+	const user = await Owner.findOne({ email });
+
+	const salt = await bcrypt.genSalt(10);
+	user.password = await bcrypt.hash(new_password, salt);
+
+	user = await user.save();
+	user.password = null;
+	return res.status(200).json(user);
+};
+
+export const resendCode = async (req, res) => {
+	const { email } = req.body;
+
+	if (!email) {
+		return res.status(400).json({
+			success: false,
+			message: "Email is required to resend the code.",
+		});
+	}
+
+	await generateOTP(email);
 };

@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { v2 as cloudinary } from "cloudinary";
 
 import Owner from "../models/owner.model.js";
-import { generateOTP } from "../lib/utils/generateAndSendCode.js";
+import generateOTP from "../lib/utils/generateAndSendCode.js";
 
 export const getOwnerProfile = async (res, req) => {
 	const { id } = req.params;

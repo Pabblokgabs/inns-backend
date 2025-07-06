@@ -1,55 +1,88 @@
 import mongoose from "mongoose";
 
-const ownerSchema = mongoose.Schema(
+const ownerSchema = new mongoose.Schema(
 	{
-		first_name: {
+		// Personal Info
+		first_Name: {
 			type: String,
-			required: true,
+			required: [true, "First name is required"],
 			trim: true,
 		},
-		last_name: {
+		last_Name: {
 			type: String,
-			required: true,
+			required: [true, "Last name is required"],
 			trim: true,
 		},
-		user_name: {
+		user_Name: {
 			type: String,
-			required: true,
+			required: [true, "Username is required"],
+			trim: true,
+			unique: true,
+		},
+
+		// Contact Info
+		email: {
+			type: String,
+			required: [true, "Email is required"],
+			unique: true,
+			lowercase: true,
 			trim: true,
 		},
 		phone_number: {
 			type: String,
+			required: [true, "Phone number is required"],
+			trim: true,
+		},
+
+		// Identity Verification
+
+		idDocumentUrl: {
+			type: String,
 			required: true,
+			trim: true,
+		},
+
+		// Authentication
+		password: {
+			type: String,
+			required: [true, "Password is required"],
+			select: false,
 		},
 		role: {
 			type: String,
+			enum: ["owner"],
 			default: "owner",
 		},
-		ownedSpot: {
-			type: [{ type: mongoose.Schema.Types.ObjectId }],
-			ref: "Spot",
+
+		// 2FA (Two-Factor Authentication)
+		is2FAEnabled: {
+			type: Boolean,
+			default: false,
 		},
-		IdNumber: {
+		twoFACode: {
 			type: String,
-			required: true,
-			unique: true,
+			select: false,
 		},
-		email: {
-			type: String,
-			required: true,
-			unique: true,
-		},
+
+		// Profile
 		profileImage: {
 			type: String,
 			default: "",
 		},
-		password: {
-			type: String,
-			default: "",
-		},
+
+		// Owned Spots
+		ownedSpots: [
+			{
+				type: mongoose.Schema.Types.ObjectId,
+				ref: "Spot",
+			},
+		],
 	},
 	{ timestamps: true }
 );
+
+// Index for fast lookups
+ownerSchema.index({ email: 1, userName: 1 });
 
 const Owner = mongoose.model("Owner", ownerSchema);
 

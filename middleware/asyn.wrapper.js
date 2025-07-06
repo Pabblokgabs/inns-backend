@@ -3,10 +3,15 @@ const asyncWrapper = (func) => {
 		try {
 			await func(req, res, next);
 		} catch (error) {
-			res.status(500).json({
+			console.error(error);
+
+			const statusCode = error.statusCode || 500;
+			const message = error.message || "Internal Server Error";
+
+			res.status(statusCode).json({
 				success: false,
-				message: 'An error occurred while processing your request.',
-				error: error.message || 'Internal Server Error'
+				message: "An error occurred while processing your request.",
+				error: message,
 			});
 		}
 	};
