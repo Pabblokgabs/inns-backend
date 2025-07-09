@@ -82,14 +82,28 @@ export const verifyOTP = async (req, res) => {
 
 export const registration = async (req, res) => {
 	try {
-		const { email, user_name, password, date_of_birth, city, gender } =
-			req.body;
+		const {
+			email,
+			user_name,
+			password,
+			date_of_birth,
+			city,
+			gender,
+			preferences,
+		} = req.body;
 
 		if (!email || !user_name || !password || !date_of_birth || !gender) {
 			return res
 				.status(400)
 				.json({ success: false, message: "Missing required fields" });
 		}
+
+		const isUser_Owner = await Owner.findOne({ email });
+
+		if (isUser_Owner)
+			return res
+				.status(400)
+				.json({ success: false, message: "Email already registered as owner" });
 
 		const existingUser = await User.findOne({ email });
 		if (existingUser) {
@@ -117,12 +131,19 @@ export const registration = async (req, res) => {
 			city,
 			gender,
 			profileImage,
+			preferences,
 		});
 
-		await newUser.save();
-		generateTokenAndSetCookie(newUser._id, res);
-
-		res.status(201).json({ success: true, data: newUser });
+		if (newUser) {
+			await newUser.save();
+			generateTokenAndSetCookie(newUser._id, res);
+			res.status(201).json({ success: true, data: newUser });
+		} else {
+			res.status(400).json({
+				success: false,
+				message: "Invalid user data",
+			});
+		}
 	} catch (error) {
 		const statusCode = error.statusCode || 500;
 		const message = error.message || "Internal Server Error";
@@ -150,8 +171,14 @@ export const forgotPasswordEmail = async (req, res) => {
 
 		await generateOTP(email, res);
 	} catch (error) {
-		console.log("Error in User forgotPasswordEmail controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
 };
 
@@ -187,11 +214,14 @@ export const verifyForgotPasswordCode = async (req, res) => {
 			message: "Code verified successfully",
 		});
 	} catch (error) {
-		console.log(
-			"Error in User verifyForgotPasswordCode controller",
-			error.message
-		);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
 };
 
@@ -208,8 +238,14 @@ export const resetPassword = async (res, req) => {
 		user.password = null;
 		return res.status(200).json(user);
 	} catch (error) {
-		console.log("Error in User resetPassword controller", error.message);
-		res.status(500).json({ error: "Something went wrong. Please try again" });
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
 	}
 };
 

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-const userSchema = mongoose.Schema(
+const userSchema = new mongoose.Schema(
 	{
 		email: {
 			type: String,
@@ -40,18 +40,11 @@ const userSchema = mongoose.Schema(
 			type: String,
 			default: 0,
 		},
-		preferences: {
-			type: String,
-			enum: [
-				"foodie",
-				"wellness",
-				"creative",
-				"bar",
-				"restaurant",
-				"clubs",
-				"religion",
-			],
-		},
+		preferences: [
+			{
+				type: String,
+			},
+		],
 		role: {
 			type: String,
 			default: "user",

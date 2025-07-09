@@ -2,12 +2,16 @@ import bcrypt from "bcryptjs";
 import User from "../models/user.model.js";
 import Owner from "../models/owner.model.js";
 import generateTokenAndSetCookie from "../lib/utils/generateTokenAndSetCookie.js";
-import { createCustomError } from "../helper/custom.error.class.js";
 
 export const getMe = async (req, res) => {
 	try {
 		const owner = await Owner.findById(req.user._id).select("-password");
 		const user = await User.findById(req.user._id).select("-password");
+
+		if (!owner || !user)
+			return res
+				.status(404)
+				.json({ success: false, message: "User not found." });
 
 		if (user) return res.status(200).json(user);
 		if (owner) return res.status(200).json(owner);
@@ -76,15 +80,12 @@ export const login = async (req, res) => {
 		if (isUser) {
 			return res.status(200).json({
 				_id: user._id,
-				user_name: user.user_name,
 				email: user.email,
 				role: user.role,
 			});
 		} else {
 			return res.status(200).json({
 				_id: owner._id,
-				first_name: owner.first_name,
-				last_name: owner.last_name,
 				email: owner.email,
 				role: owner.role,
 			});

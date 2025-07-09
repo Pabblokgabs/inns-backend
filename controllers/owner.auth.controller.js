@@ -102,10 +102,8 @@ export const signUp = async (req, res) => {
 			});
 		}
 
-		const existingUser = await Owner.findOne({
-			$or: [{ email }, { user_Name: user_Name }],
-		});
-
+		const existingUserEmail = await Owner.findOne({ email });
+		const existingUser_name = await Owner.findOne({ user_Name });
 		const existingUserInUsers = await User.findOne({ email });
 
 		if (existingUserInUsers) {
@@ -115,10 +113,17 @@ export const signUp = async (req, res) => {
 			});
 		}
 
-		if (existingUser) {
+		if (existingUserEmail) {
 			return res.status(400).json({
 				success: false,
-				message: "Email or username already exists",
+				message: "Email already exists",
+			});
+		}
+
+		if (existingUser_name) {
+			return res.status(400).json({
+				success: false,
+				message: "User name already taken. Try another one",
 			});
 		}
 
@@ -161,23 +166,23 @@ export const signUp = async (req, res) => {
 			idDocumentUrl,
 		});
 
-		await newOwner.save();
+		if (newOwner) {
+			await newOwner.save();
 
-		generateTokenAndSetCookie(newOwner._id, res);
+			generateTokenAndSetCookie(newOwner._id, res);
 
-		res.status(201).json({
-			success: true,
-			message: "Owner account created successfully",
-			owner: {
-				_id: newOwner._id,
-				first_Name: newOwner.first_Name,
-				last_Name: newOwner.last_Name,
-				user_Name: newOwner.user_Name,
-				email: newOwner.email,
-				phone_number: newOwner.phone_number,
-				role: newOwner.role,
-			},
-		});
+			res.status(201).json({
+				success: true,
+				message: "Owner account created successfully",
+				data: {
+					_id: newOwner._id,
+					email: newOwner.email,
+					role: newOwner.role,
+				},
+			});
+		} else {
+			res.status(400).json({ success: false, message: "Invalid user data" });
+		}
 	} catch (error) {
 		console.error("Signup error:", error);
 		res.status(500).json({
@@ -189,66 +194,113 @@ export const signUp = async (req, res) => {
 };
 
 export const forgotPasswordEmail = async (req, res) => {
-	const { email } = req.body;
+	try {
+		const { email } = req.body;
 
-	const user = await Owner.findOne({ email });
+		const user = await Owner.findOne({ email });
 
-	if (!user)
-		return res.status(404).json({
+		if (!user)
+			return res.status(404).json({
+				success: false,
+				message: "Email not found. Please create an account",
+			});
+
+		generateOTP(email, res);
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
 			success: false,
-			message: "User not found. Please create an account",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
-
-	generateOTP(email, res);
+	}
 };
 
 export const verifyForgotPasswordCode = async (req, res) => {
-	const { token, code, email } = req.body;
+	try {
+		const { token, code, email } = req.body;
 
-	const verifiedOwner = jwt.verify(token, process.env.EMAIL_ACTIVATION_SECRET);
+		const verifiedOwner = jwt.verify(
+			token,
+			process.env.EMAIL_ACTIVATION_SECRET
+		);
 
-	const user = await Owner.findOne({ email });
+		const user = await Owner.findOne({ email });
 
-	if (user.email !== verifiedOwner.email)
-		return res.status(400).json({
-			success: false,
-			error: "Invalid token",
+		if (user.email !== verifiedOwner.email)
+			return res.status(400).json({
+				success: false,
+				error: "Invalid token",
+			});
+
+		if (verifiedOwner.code !== code)
+			return res.status(400).json({
+				success: false,
+				error: "Code is not correct or expired",
+			});
+
+		return res.status(201).json({
+			success: true,
+			message: "Code verified succesfull",
 		});
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
 
-	if (verifiedOwner.code !== code)
-		return res.status(400).json({
+		res.status(statusCode).json({
 			success: false,
-			error: "Code is not correct or expired",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
-
-	return res.status(201).json({
-		success: true,
-		message: "Code verified succesfull",
-	});
+	}
 };
 
 export const resetPassword = async (req, res) => {
-	const { email, new_password } = req.body;
+	try {
+		const { email, new_password } = req.body;
 
-	const user = await Owner.findOne({ email });
+		const user = await Owner.findOne({ email });
 
-	const salt = await bcrypt.genSalt(10);
-	user.password = await bcrypt.hash(new_password, salt);
+		const salt = await bcrypt.genSalt(10);
+		user.password = await bcrypt.hash(new_password, salt);
 
-	user = await user.save();
-	user.password = null;
-	return res.status(200).json(user);
+		user = await user.save();
+		user.password = null;
+		return res.status(200).json(user);
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
+			success: false,
+			message: "An error occurred while processing your request.",
+			error: message,
+		});
+	}
 };
 
 export const resendCode = async (req, res) => {
-	const { email } = req.body;
+	try {
+		const { email } = req.body;
 
-	if (!email) {
-		return res.status(400).json({
+		if (!email) {
+			return res.status(400).json({
+				success: false,
+				message: "Email is required to resend the code.",
+			});
+		}
+
+		await generateOTP(email);
+	} catch (error) {
+		const statusCode = error.statusCode || 500;
+		const message = error.message || "Internal Server Error";
+
+		res.status(statusCode).json({
 			success: false,
-			message: "Email is required to resend the code.",
+			message: "An error occurred while processing your request.",
+			error: message,
 		});
 	}
-
-	await generateOTP(email);
 };
