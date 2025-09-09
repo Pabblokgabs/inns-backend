@@ -47,8 +47,12 @@ const userSchema = new mongoose.Schema(
 		],
 		role: {
 			type: String,
+			enum: ["user", "Manager", "Admin", "Support Staff", "Event Host"],
 			default: "user",
-			enum: ["user", "organiser", "manager"],
+		},
+		isRoleForWhatSpot: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "Spot",
 		},
 		following: [
 			{

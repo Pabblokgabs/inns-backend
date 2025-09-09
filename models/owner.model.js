@@ -77,6 +77,26 @@ const ownerSchema = new mongoose.Schema(
 				ref: "Spot",
 			},
 		],
+
+		// Current Plan
+		current_plan: {
+			name: {
+				type: String,
+				enum: ["basic", "pro", "premium"],
+				default: "basic",
+			},
+			status: {
+				type: String,
+				enum: ["active", "inactive"],
+				default: "active",
+			},
+			billing_frequency: {
+				type: String,
+				enum: ["monthly", "yearly"],
+				default: "monthly",
+			},
+			next_billing_date: Date,
+		},
 	},
 	{ timestamps: true }
 );

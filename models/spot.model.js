@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-const spotSchema = mongoose.Schema(
+const spotSchema = new mongoose.Schema(
 	{
 		name: {
 			type: String,
@@ -25,10 +25,6 @@ const spotSchema = mongoose.Schema(
 			required: true,
 			trim: true,
 		},
-		modelType: {
-			type: String,
-			default: "spot",
-		},
 		business_number: {
 			type: String,
 			trim: true,
@@ -45,16 +41,93 @@ const spotSchema = mongoose.Schema(
 			ref: "Owner",
 			required: true,
 		},
-		plan: {
-			type: String,
-			enum: ["basic", "pro", "premium"],
-			default: "basic",
+		staffMember: [
+			{
+				type: mongoose.Schema.Types.ObjectId,
+				ref: "User",
+				refault: [],
+			},
+		],
+		staffMemberPermission: {
+			manager: [
+				{
+					enum: [
+						"View Bookings",
+						"View Calendar",
+						"Reply to Messages",
+						"View Followers",
+						"Manage Bookings",
+						"Manage Events",
+						"Manage Staff",
+						"View Analytics",
+						"Process Payments",
+						"Edit Spot Details",
+					],
+					default: [
+						"Process Payments",
+						"View Bookings",
+						"Manage Bookings",
+						"Manage Events",
+					],
+				},
+			],
+			Admin: [
+				{
+					enum: [
+						"View Bookings",
+						"View Calendar",
+						"Reply to Messages",
+						"View Followers",
+						"Manage Bookings",
+						"Manage Events",
+						"Manage Staff",
+						"View Analytics",
+						"Process Payments",
+						"Edit Spot Details",
+					],
+					default: ["View Analytics", "View Bookings", "View Calendar"],
+				},
+			],
+			Support: [
+				{
+					enum: [
+						"View Bookings",
+						"View Calendar",
+						"Reply to Messages",
+						"View Followers",
+						"Manage Bookings",
+						"Manage Events",
+						"Manage Staff",
+						"View Analytics",
+						"Process Payments",
+						"Edit Spot Details",
+					],
+					default: ["Reply to Messages"],
+				},
+			],
+			Event: [
+				{
+					enum: [
+						"View Bookings",
+						"View Calendar",
+						"Reply to Messages",
+						"View Followers",
+						"Manage Bookings",
+						"Manage Events",
+						"Manage Staff",
+						"View Analytics",
+						"Process Payments",
+						"Edit Spot Details",
+					],
+					default: ["Manage Events"],
+				},
+			],
 		},
 		isVerified: {
 			type: Boolean,
 			default: false,
 		},
-		isOnline: {
+		isActive: {
 			type: Boolean,
 			default: false,
 		},
@@ -70,7 +143,7 @@ const spotSchema = mongoose.Schema(
 				type: String,
 			},
 		],
-		operationDayTime: [
+		operation_time: [
 			{
 				days: {
 					type: String,
@@ -92,6 +165,12 @@ const spotSchema = mongoose.Schema(
 				ref: "Review",
 			},
 		],
+		bookings: [
+			{
+				type: mongoose.Schema.Types.ObjectId,
+				ref: "Booking",
+			},
+		],
 		location: {
 			latitude: {
 				type: Number,
@@ -102,7 +181,7 @@ const spotSchema = mongoose.Schema(
 				required: true,
 			},
 		},
-		spotType: [
+		spot_type: [
 			{
 				type: String,
 				required: true,
@@ -136,14 +215,30 @@ const spotSchema = mongoose.Schema(
 				url: String,
 			},
 		],
-		preferredGender: {
+		preferred_gender: {
 			type: String,
 			enum: ["female", "male", "any"],
 		},
-		preferredAge: {
-			type: String,
+		preferred_age: {
+			type: Number,
 			required: true,
 		},
+		policies: {
+			cancelation: { type: String, default: "N/A" },
+			insurance: { type: Boolean, default: false },
+			cleaning_fee: { type: number, default: 0 },
+		},
+		pricing: {
+			base: String,
+			minumum_deposit: String,
+			deposit: { type: Number, default: 0 },
+		},
+		special_offer: [
+			{
+				type: mongoose.Schema.Types.ObjectId,
+				ref: "SpecialOffer",
+			},
+		],
 	},
 	{ timestamps: true }
 );

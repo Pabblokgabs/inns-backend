@@ -1,16 +1,13 @@
-import { CustomAPIError } from "./custom.error.class.js";
-
 const errorHandler = (error, req, res, next) => {
-	if (error instanceof CustomAPIError) {
-		return res.status(error.statusCode).json({
-			success: error.success,
-			message: error.message,
-		});
-	}
+	console.error(error);
 
-	return res.status(500).json({
+	const statusCode = error.statusCode || 500;
+	const message = error.message || "Internal Server Error";
+
+	return res.status(statusCode).json({
 		success: false,
-		message: "Something went wrong. Please try again later.",
+		message: "An error occurred while processing your request.",
+		error: message,
 	});
 };
 

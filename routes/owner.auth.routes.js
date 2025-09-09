@@ -2,9 +2,6 @@ import express from "express";
 import {
 	signUp,
 	sendingEmailVCode,
-	forgotPasswordEmail,
-	verifyForgotPasswordCode,
-	resetPassword,
 	verifyOTP,
 } from "../controllers/owner.auth.controller.js";
 import upload from "../middleware/upload.middleware.js";
@@ -21,8 +18,5 @@ router.post(
 	]),
 	signUp
 );
-router.post("/forgot-password", forgotPasswordEmail);
-router.post("/verify/forgot-password-email", verifyForgotPasswordCode);
-router.post("/reset-password", resetPassword);
 
 export default router;

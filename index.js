@@ -14,9 +14,11 @@ import authRoutes from "./routes/auth.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import ownerAuthRoutes from "./routes/owner.auth.routes.js";
 import ownerRoutes from "./routes/owner.routes.js";
-import commonRoutes from "./routes/common.routes.js";
+import commonRoutes from "./routes/common.auth.routes.js";
 
 import connectMongoDB from "./lib/connectMongoDB.js";
+import errorHandler from "./helper/error.handler.js";
+import notFound from "./middleware/not.found.js";
 
 const app = express();
 
@@ -44,6 +46,9 @@ app.use("/api/v1/user", userRoutes);
 app.use("/api/v1/owner/auth", ownerAuthRoutes);
 app.use("/api/v1/owner", ownerRoutes);
 app.use("/api/v1/auth", commonRoutes);
+
+app.use(notFound())
+app.use(errorHandler())
 
 const start = async () => {
 	try {
